@@ -1,0 +1,60 @@
+services:
+  mysql:
+    image: mysql:8.0
+    platform: linux/amd64
+    container_name: microgrid-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: microgrid
+      MYSQL_USER: microgrid
+      MYSQL_PASSWORD: microgrid123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./backend/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./backend/src/main/resources/data.sql:/docker-entrypoint-initdb.d/02-data.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4'
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - microgrid-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: microgrid-backend
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/microgrid?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&useUnicode=true
+      SPRING_DATASOURCE_USERNAME: microgrid
+      SPRING_DATASOURCE_PASSWORD: microgrid123
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - microgrid-network
+
+  frontend:
+    build:
+      context: ./frontend-admin
+      dockerfile: Dockerfile
+    container_name: microgrid-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - microgrid-network
+
+volumes:
+  mysql-data:
+
+networks:
+  microgrid-network:
+    driver: bridge
